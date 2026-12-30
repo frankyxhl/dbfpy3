@@ -38,8 +38,9 @@ class DbfHeader():
     """
 
     __slots__ = (
-        "signature", "fields", "_last_update", "record_length", "record_count",
-        "header_length", "_changed", "flag", "_code_page", "_ignore_errors"
+        "signature", "fields", "_last_update", "record_length",
+        "_record_count", "header_length", "_changed", "flag",
+        "_code_page", "_ignore_errors"
     )
 
     ## instance construction and initialization methods
@@ -81,7 +82,7 @@ class DbfHeader():
         self.last_update = last_update
         self.record_length = record_length
         self.header_length = header_length
-        self.record_count = record_count
+        self._record_count = record_count
         self.flag = flag
         self.code_page = code_page
         self.ignore_errors = ignore_errors
@@ -114,6 +115,16 @@ class DbfHeader():
     @property
     def changed(self):
         return self._changed
+
+    @property
+    def record_count(self):
+        return self._record_count
+
+    @record_count.setter
+    def record_count(self, value):
+        if self._record_count != value:
+            self._record_count = value
+            self._changed = True
 
     @classmethod
     def parse(cls, stream):
