@@ -115,11 +115,16 @@ class Dbf(object):
         self._ignore_errors = None
 
         self.ignore_errors = ignore_errors
+        is_fpt = self.header.signature not in (0x83, 0x8B)
         if memo_file:
-            self.memo = memo.MemoFile(memo_file, readOnly=read_only, new=new)
+            self.memo = memo.MemoFile(
+                memo_file, fpt=is_fpt, readOnly=read_only, new=new
+            )
         elif self.header.has_memo:
-            self.memo = memo.MemoFile(memo.MemoFile.memo_file_name(self.name),
-                                      readOnly=read_only, new=new)
+            memo_path = memo.MemoFile.memo_file_name(self.name, isFpt=is_fpt)
+            self.memo = memo.MemoFile(
+                memo_path, fpt=is_fpt, readOnly=read_only, new=new
+            )
         else:
             self.memo = None
         self.header.set_memo_file(self.memo)

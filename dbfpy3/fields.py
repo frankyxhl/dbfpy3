@@ -405,10 +405,29 @@ class DbfMemoField(DbfGeneralField):
     """Definition of the memo field."""
 
     type_code = b'M'
+    fixed_length = None
     memoType = MemoData.TYPE_MEMO
+
+    def __init__(
+        self, name, length=4, decimal_count=0, start=None,
+        flag=0, ai_next=0, ai_step=0, ignore_errors=False,
+    ):
+        if length is None:
+            length = 4
+        super().__init__(
+            name, length=length, decimal_count=decimal_count,
+            start=start, flag=flag, ai_next=ai_next,
+            ai_step=ai_step, ignore_errors=ignore_errors,
+        )
 
     def decode(self, value, encoding=locale.getpreferredencoding()):
         """Return memo string."""
+        if self.length == 10:
+            stripped = value.strip(b" \x00")
+            _block = int(stripped) if stripped else 0
+            if _block:
+                return self.file.read(_block).decode(encoding)
+            return ""
         return super().decode(value).decode(encoding)
 
     def encode(self, value, encoding=locale.getpreferredencoding()):
@@ -418,6 +437,11 @@ class DbfMemoField(DbfGeneralField):
         """
         if isinstance(value, str):
             value = value.encode(encoding)
+        if self.length == 10:
+            if value and value != self.default_value:
+                block = self.file.write(MemoData(value, self.memoType))
+                return ("%10d" % block).encode("ascii")
+            return b" " * 10
         return super().encode(value)
 
 

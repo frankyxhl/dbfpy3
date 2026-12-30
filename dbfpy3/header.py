@@ -145,6 +145,10 @@ class DbfHeader():
 
         # TODO: check file size greater than record count
 
+        # Visual FoxPro stores 1-based field displacement at bytes 12..15;
+        # dBase III/IV headers store an in-memory pointer or zeros there.
+        is_foxpro = signature in (0x30, 0x31, 0x32)
+
         # read fields definition
         fields = []
         # position 0 is for the deletion flag
@@ -153,12 +157,15 @@ class DbfHeader():
             data = stream.read(32)
             if len(data) < 32 or data[0] == 0x0D:
                 break
-            field = DbfFields.parse(data, pos)
-            if pos != field.start:
-                raise ValueError(
-                    'dbf fields definition is corrupt, '
-                    'fields start does not match.'
-                )
+            field = DbfFields.parse(data)
+            if is_foxpro:
+                if pos != field.start:
+                    raise ValueError(
+                        'dbf fields definition is corrupt, '
+                        'fields start does not match.'
+                    )
+            else:
+                field.start = pos
             fields.append(field)
             pos = field.start + field.length
 
@@ -273,12 +280,18 @@ class DbfHeader():
         # http://www.dbf2002.com/dbf-file-format.html
         # If memo is attached, will use 0x30 for Visual FoxPro file,
         # 0x83 for dBASE III+.
-        if has_memo and self.signature not in (0x30, 0x83, 0x8B, 0xCB, 0xE5, 0xF5):
-            if memo.is_fpt:
+        signature_changed = False
+        if (
+            has_memo and
+            self.signature not in (0x30, 0x83, 0x8B, 0xCB, 0xE5, 0xF5)
+        ):
+            if memo is not None and memo.is_fpt:
                 self.signature = 0x30
             else:
                 self.signature = 0x83
-        self._calc_header_length()
+            signature_changed = True
+        if self.header_length == 0 or signature_changed:
+            self._calc_header_length()
 
     def add_field(self, *fields):
         """Add field definition to the header.

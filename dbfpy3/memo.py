@@ -79,22 +79,32 @@ class MemoFile(object):
         if new:
             if not self.is_fpt:
                 self.blocksize = 512
-            # http://msdn.microsoft.com/en-US/library/d6e1ah7y%28v=VS.80%29.aspx
-            elif blocksize == 0:
-                self.blocksize = 1
-            elif blocksize <= 32:
-                self.blocksize = 512 * blocksize
+                self.tail = 1
+                self.stream.write(
+                    struct.pack("<L", self.tail)
+                    + b"\0" * 12 + b"\x03" + b"\0" * 495
+                )
             else:
-                self.blocksize = blocksize
-            self.tail = 512 // self.blocksize
-            self.stream.write(
-                struct.pack(">LHH", self.tail, 0, self.blocksize)
-                + b"\0" * 8 + b"\x03" + b"\0" * 495)
+                # http://msdn.microsoft.com/en-US/library/d6e1ah7y(v=VS.80).aspx
+                if blocksize == 0:
+                    self.blocksize = 1
+                elif blocksize <= 32:
+                    self.blocksize = 512 * blocksize
+                else:
+                    self.blocksize = blocksize
+                self.tail = 512 // self.blocksize
+                self.stream.write(
+                    struct.pack(">LHH", self.tail, 0, self.blocksize)
+                    + b"\0" * 8 + b"\x03" + b"\0" * 495
+                )
         else:
-            (self.tail, _zero, self.blocksize) = struct.unpack(">LHH",
-                self.stream.read(8))
-            if not self.is_fpt:
-                # In DBT files, block size is fixed to 512 bytes
+            if self.is_fpt:
+                (self.tail, _zero, self.blocksize) = struct.unpack(
+                    ">LHH", self.stream.read(8)
+                )
+            else:
+                # In DBT files, next block is little-endian and blocksize=512
+                (self.tail,) = struct.unpack("<L", self.stream.read(4))
                 self.blocksize = 512
 
     @staticmethod
@@ -136,9 +146,14 @@ class MemoFile(object):
             _type = MemoData.TYPE_MEMO
             self.stream.seek(self.blocksize * blocknum)
             _value = b''
-            while self.EOT not in _value:
-                _value += self.stream.read(self.blocksize)
-            _value = _value[:_value.find(self.EOT)]
+            while b'\x1A' not in _value:
+                chunk = self.stream.read(self.blocksize)
+                if not chunk:
+                    break
+                _value += chunk
+            eot_pos = _value.find(b'\x1A')
+            if eot_pos != -1:
+                _value = _value[:eot_pos]
 
         return MemoData(_value, _type)
 
@@ -164,7 +179,9 @@ class MemoFile(object):
         self.stream.write(b"\x00" * (_cnt * self.blocksize - _length))
         self.tail += _cnt
         self.stream.seek(0)
-        self.stream.write(struct.pack(">L", self.tail))
+        self.stream.write(
+            struct.pack(">L" if self.is_fpt else "<L", self.tail)
+        )
         return _rv
 
     def flush(self):
