@@ -100,6 +100,34 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(field.length, 10)
         self.assertEqual(field.decimal_count, 4)
 
+    def test_double_field(self):
+        field = fields.DbfDoubleField(b'DBL', decimal_count=4)
+        self.assertEqual(field.name, b'DBL')
+        self.assertEqual(field.length, 8)
+        self.assertEqual(field.decimal_count, 4)
+
+        field_string = bytearray(struct.pack(
+            '< 11s c L 2B 14s',
+            b'VALUE',
+            b'B',
+            1,
+            8,
+            4,
+            b'\x00' * 14,
+        ))
+        parsed = fields.DbfFields.parse(bytes(field_string))
+        self.assertIsInstance(parsed, fields.DbfDoubleField)
+        self.assertEqual(parsed.to_bytes(), bytes(field_string))
+        self.assertEqual(parsed.length, 8)
+        self.assertEqual(parsed.decimal_count, 4)
+
+        for sample in (0.0, 3.141592653589793, -123456.7890125, 1e-12):
+            encoded = parsed.encode(sample)
+            self.assertEqual(len(encoded), 8)
+            self.assertEqual(parsed.decode(encoded), sample)
+
+        self.assertEqual(parsed.decode(parsed.encode(None)), 0.0)
+
     def test_currency_field(self):
         field = fields.DbfCurrencyField(b'NAME')
         self.assertEqual(field.name, b'NAME')

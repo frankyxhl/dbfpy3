@@ -292,6 +292,23 @@ class DbfFloatField(DbfNumericField):
     type_code = b'F'
 
 
+class DbfDoubleField(DbfField):
+    """Definition of the FoxPro double (8-byte IEEE 754) field."""
+
+    type_code = b'B'
+    fixed_length = 8
+    default_value = 0.0
+
+    def decode(self, value, encoding=None):
+        """Return a float number decoded from 8-byte IEEE 754 ``value``."""
+        return struct.unpack("<d", value)[0]
+
+    def encode(self, value, encoding=None):
+        """Return 8-byte little-endian IEEE 754 encoded ``value``."""
+        val = 0.0 if value is None else float(value)
+        return struct.pack("<d", val)
+
+
 class DbfIntegerField(DbfField):
     """Definition of the integer field."""
 
